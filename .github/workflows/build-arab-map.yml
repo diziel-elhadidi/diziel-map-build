@@ -1,0 +1,59 @@
+name: Build Arab world map (OpenMapTiles, Egypt z14 + rest z12)
+on:
+  workflow_dispatch:
+    inputs:
+      stamp:
+        description: "Output name stamp (e.g. 20261204)"
+        required: true
+        default: "20261204"
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / /mnt
+          sudo mkdir -p /mnt/work && sudo chown $USER /mnt/work
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Tools (go-pmtiles, tippecanoe tile-join)
+        working-directory: /mnt/work
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q build-essential libsqlite3-dev zlib1g-dev git
+          git clone --depth 1 https://github.com/felt/tippecanoe.git && (cd tippecanoe && make -j4 && sudo make install)
+          curl -sL https://github.com/protomaps/go-pmtiles/releases/download/v1.28.0/go-pmtiles_1.28.0_Linux_x86_64.tar.gz | tar xz
+          curl -sL -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.11.1/planetiler.jar
+      - name: Download OSM extracts (Geofabrik)
+        working-directory: /mnt/work
+        run: |
+          mkdir src
+          for c in africa/egypt asia/gcc-states asia/iraq asia/israel-and-palestine asia/jordan asia/lebanon asia/syria asia/yemen \
+                   africa/libya africa/sudan africa/tunisia africa/algeria africa/morocco africa/mauritania africa/somalia africa/djibouti africa/comores; do
+            curl -sSL --retry 3 -o src/$(basename $c).osm.pbf https://download.geofabrik.de/$c-latest.osm.pbf
+          done
+          ls -l src
+      - name: Build Egypt z0-14
+        working-directory: /mnt/work
+        run: java -Xmx12g -jar planetiler.jar --osm-path=src/egypt.osm.pbf --output=egypt14.pmtiles --maxzoom=14 --tmpdir=/mnt/work/tmp1 --download --force
+      - name: Build rest of Arab world z0-12 (no Egypt)
+        working-directory: /mnt/work
+        run: |
+          P=$(ls src/*.osm.pbf | grep -v egypt | paste -sd,)
+          java -Xmx12g -jar planetiler.jar --osm-path=$P --output=rest12.pmtiles --maxzoom=12 --tmpdir=/mnt/work/tmp2 --force
+      - name: Merge
+        working-directory: /mnt/work
+        run: |
+          ./pmtiles convert egypt14.pmtiles egypt14.mbtiles
+          ./pmtiles convert rest12.pmtiles rest12.mbtiles
+          tile-join -o arab.mbtiles --no-tile-size-limit --force rest12.mbtiles egypt14.mbtiles
+          ./pmtiles convert arab.mbtiles arab-${{ github.event.inputs.stamp }}.pmtiles
+          ls -l *.pmtiles; ./pmtiles show arab-${{ github.event.inputs.stamp }}.pmtiles | head -20
+      - name: Publish as release asset
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        working-directory: /mnt/work
+        run: |
+          gh release create "arab-${{ github.event.inputs.stamp }}" --repo "$GITHUB_REPOSITORY" --title "Arab map ${{ github.event.inputs.stamp }}" --notes "Egypt z14, rest z12, OMT schema" arab-${{ github.event.inputs.stamp }}.pmtiles
