@@ -42,8 +42,10 @@ jobs:
       - name: Build rest of Arab world z0-12 (no Egypt)
         working-directory: /mnt/work
         run: |
-          P=$(ls src/*.osm.pbf | grep -v egypt | paste -sd,)
-          java -Xmx12g -jar planetiler.jar --osm-path=$P --output=rest12.pmtiles --maxzoom=12 --tmpdir=/mnt/work/tmp2 --force
+          sudo apt-get install -y -q osmium-tool
+          osmium merge $(ls src/*.osm.pbf | grep -v egypt) -o rest.osm.pbf
+          ls -l rest.osm.pbf; df -h /mnt
+          java -Xmx12g -jar planetiler.jar --osm-path=rest.osm.pbf --output=rest12.pmtiles --maxzoom=12 --tmpdir=/mnt/work/tmp2 --force
       - name: Merge
         working-directory: /mnt/work
         run: |
