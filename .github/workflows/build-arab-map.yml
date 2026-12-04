@@ -33,7 +33,7 @@ jobs:
           mkdir src
           for c in africa/egypt asia/gcc-states asia/iraq asia/israel-and-palestine asia/jordan asia/lebanon asia/syria asia/yemen \
                    africa/libya africa/sudan africa/tunisia africa/algeria africa/morocco africa/mauritania africa/somalia africa/djibouti africa/comores; do
-            curl -sSL --retry 3 -o src/$(basename $c).osm.pbf https://download.geofabrik.de/$c-latest.osm.pbf
+            curl -sSL --fail --retry 10 --retry-delay 20 --retry-all-errors -o src/$(basename $c).osm.pbf https://download.geofabrik.de/$c-latest.osm.pbf
           done
           ls -l src
       - name: Build Egypt z0-14
