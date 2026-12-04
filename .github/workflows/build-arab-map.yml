@@ -38,19 +38,18 @@ jobs:
           ls -l src
       - name: Build Egypt z0-14
         working-directory: /mnt/work
-        run: java -Xmx12g -jar planetiler.jar --osm-path=src/egypt.osm.pbf --output=egypt14.pmtiles --maxzoom=14 --tmpdir=/mnt/work/tmp1 --download --force
+        run: java -Xmx12g -jar planetiler.jar --osm-path=src/egypt.osm.pbf --output=egypt14.mbtiles --maxzoom=14 --tmpdir=/mnt/work/tmp1 --download --force
       - name: Build rest of Arab world z0-12 (no Egypt)
         working-directory: /mnt/work
         run: |
           sudo apt-get install -y -q osmium-tool
           osmium merge $(ls src/*.osm.pbf | grep -v egypt) -o rest.osm.pbf
           ls -l rest.osm.pbf; df -h /mnt
-          java -Xmx12g -jar planetiler.jar --osm-path=rest.osm.pbf --output=rest12.pmtiles --maxzoom=12 --tmpdir=/mnt/work/tmp2 --force
+          java -Xmx12g -jar planetiler.jar --osm-path=rest.osm.pbf --output=rest12.mbtiles --maxzoom=12 --tmpdir=/mnt/work/tmp2 --force
       - name: Merge
         working-directory: /mnt/work
         run: |
-          ./pmtiles convert egypt14.pmtiles egypt14.mbtiles
-          ./pmtiles convert rest12.pmtiles rest12.mbtiles
+          ls -l *.mbtiles; df -h /mnt
           tile-join -o arab.mbtiles --no-tile-size-limit --force rest12.mbtiles egypt14.mbtiles
           ./pmtiles convert arab.mbtiles arab-${{ github.event.inputs.stamp }}.pmtiles
           ls -l *.pmtiles; ./pmtiles show arab-${{ github.event.inputs.stamp }}.pmtiles | head -20
